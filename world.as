@@ -1084,6 +1084,40 @@ export class Showroom extends Layout {
         return a;
     }
 
+    // Pipelines get explicit whole-module layouts so mkBG's filled slots match.
+    // The default 'auto' layout keeps only the slots a pipeline's entry points bind.
+    pipeList: Array<GPUPipeline> = [];
+    layList: Array<GPUBindGroupLayout> = [];
+
+    mkPipe(d: GPUPipelineDesc): GPUPipeline {
+        let vm = d.vertexModule;
+        if (d.bindGroupLayouts.length == 0 && vm != null) {
+            let fm = d.fragmentModule;
+            let l = GPUBindGroupLayout.fromShader(vm, 0, [], fm != null && fm != vm ? fm : null);
+            if (l != null) {
+                d.bindGroupLayouts = [l];
+            }
+        }
+        let p = new GPUPipeline(d);
+        if (d.bindGroupLayouts.length > 0) {
+            let l0 = d.bindGroupLayouts[0];
+            if (l0 != null) {
+                this.pipeList.push(p);
+                this.layList.push(l0);
+            }
+        }
+        return p;
+    }
+
+    bgl(p: GPUPipeline): GPUBindGroupLayout {
+        for (let i = 0; i < this.pipeList.length; i++) {
+            if (this.pipeList[i] == p) {
+                return this.layList[i];
+            }
+        }
+        return p.getBindGroupLayout(0);
+    }
+
     fullPipe(module: GPUShaderModule, vs: string, fs: string, fmt: TextureFormat): GPUPipeline {
         let d = new GPUPipelineDesc();
         d.vertexModule = module;
@@ -1091,7 +1125,7 @@ export class Showroom extends Layout {
         d.fragmentModule = module;
         d.fragmentEntryPoint = fs;
         d.colorTargets = [colorTarget(fmt)];
-        return new GPUPipeline(d);
+        return this.mkPipe(d);
     }
 
     carLayout(): GPUVertexBufferLayout {
@@ -1175,7 +1209,7 @@ export class Showroom extends Layout {
         up.fragmentModule = postS;
         up.fragmentEntryPoint = "fs_up";
         up.colorTargets = [blendTarget(hf, BlendFactor.one, BlendFactor.one)];
-        this.bupPipe = new GPUPipeline(up);
+        this.bupPipe = this.mkPipe(up);
         let gpu = this.gpu!;
         this.tonePipe = this.fullPipe(postS, "vs_full", "fs_tone", <TextureFormat>gpu.format);
 
@@ -1190,7 +1224,7 @@ export class Showroom extends Layout {
         cd.depthStencil = this.depth(true);
         cd.cullMode = CullMode.none;
         cd.sampleCount = MSAA;
-        this.carPipe = new GPUPipeline(cd);
+        this.carPipe = this.mkPipe(cd);
         let cr = new GPUPipelineDesc();
         cr.vertexModule = carS;
         cr.vertexEntryPoint = "vs_car";
@@ -1201,7 +1235,7 @@ export class Showroom extends Layout {
         cr.depthStencil = this.depth(true);
         cr.cullMode = CullMode.none;
         cr.sampleCount = 1;
-        this.carPipeR = new GPUPipeline(cr);
+        this.carPipeR = this.mkPipe(cr);
         // glass (premultiplied over)
         let gd = new GPUPipelineDesc();
         gd.vertexModule = carS;
@@ -1213,7 +1247,7 @@ export class Showroom extends Layout {
         gd.depthStencil = this.depth(false);
         gd.cullMode = CullMode.none;
         gd.sampleCount = MSAA;
-        this.glassPipe = new GPUPipeline(gd);
+        this.glassPipe = this.mkPipe(gd);
         // height (contact shadow) pass
         let hd = new GPUPipelineDesc();
         hd.vertexModule = carS;
@@ -1224,7 +1258,7 @@ export class Showroom extends Layout {
         hd.colorTargets = [colorTarget(hf)];
         hd.depthStencil = this.depth(true);
         hd.cullMode = CullMode.none;
-        this.hgtPipe = new GPUPipeline(hd);
+        this.hgtPipe = this.mkPipe(hd);
         // floor
         let fl = new GPUVertexBufferLayout();
         fl.stride = 32;
@@ -1243,7 +1277,7 @@ export class Showroom extends Layout {
         fd.depthStencil = this.depth(true);
         fd.cullMode = CullMode.none;
         fd.sampleCount = MSAA;
-        this.floorPipe = new GPUPipeline(fd);
+        this.floorPipe = this.mkPipe(fd);
         // comic walls (lightboxes): main MSAA + reflection
         for (let r = 0; r < 2; r++) {
             let wd = new GPUPipelineDesc();
@@ -1257,9 +1291,9 @@ export class Showroom extends Layout {
             wd.cullMode = CullMode.none;
             wd.sampleCount = r == 0 ? MSAA : 1;
             if (r == 0) {
-                this.wallPipe = new GPUPipeline(wd);
+                this.wallPipe = this.mkPipe(wd);
             } else {
-                this.wallPipeR = new GPUPipeline(wd);
+                this.wallPipeR = this.mkPipe(wd);
             }
         }
         // UI panels composited over the graded frame (premultiplied)
@@ -1271,7 +1305,7 @@ export class Showroom extends Layout {
         ud.vertexBuffers = [fl];
         ud.colorTargets = [blendTarget(<TextureFormat>gpu.format, BlendFactor.one, BlendFactor.oneMinusSrcAlpha)];
         ud.cullMode = CullMode.none;
-        this.uiPipe = new GPUPipeline(ud);
+        this.uiPipe = this.mkPipe(ud);
         // visor: full-screen pass that wraps the top bar + dock canvas onto a cylinder around the camera
         let vd = new GPUPipelineDesc();
         vd.vertexModule = carS;
@@ -1280,7 +1314,7 @@ export class Showroom extends Layout {
         vd.fragmentEntryPoint = "fs_visor";
         vd.colorTargets = [blendTarget(<TextureFormat>gpu.format, BlendFactor.one, BlendFactor.oneMinusSrcAlpha)];
         vd.cullMode = CullMode.none;
-        this.visorPipe = new GPUPipeline(vd);
+        this.visorPipe = this.mkPipe(vd);
         // backdrop
         let sd = new GPUPipelineDesc();
         sd.vertexModule = envS;
@@ -1290,7 +1324,7 @@ export class Showroom extends Layout {
         sd.colorTargets = [colorTarget(hf)];
         sd.depthStencil = this.depth(false);
         sd.sampleCount = MSAA;
-        this.skyPipe = new GPUPipeline(sd);
+        this.skyPipe = this.mkPipe(sd);
         // reduced-resolution backdrop: traced into its own target, then composited behind the depth-tested scene
         let sl = new GPUPipelineDesc();
         sl.vertexModule = envS;
@@ -1298,7 +1332,7 @@ export class Showroom extends Layout {
         sl.fragmentModule = envS;
         sl.fragmentEntryPoint = "fs_sky";
         sl.colorTargets = [colorTarget(hf)];
-        this.skyPipeLo = new GPUPipeline(sl);
+        this.skyPipeLo = this.mkPipe(sl);
         let bcd = new GPUPipelineDesc();
         bcd.vertexModule = envS;
         bcd.vertexEntryPoint = "vs_sky";
@@ -1307,7 +1341,7 @@ export class Showroom extends Layout {
         bcd.colorTargets = [colorTarget(hf)];
         bcd.depthStencil = this.depth(false);
         bcd.sampleCount = MSAA;
-        this.bgCompPipe = new GPUPipeline(bcd);
+        this.bgCompPipe = this.mkPipe(bcd);
         return true;
     }
 
@@ -1327,14 +1361,14 @@ export class Showroom extends Layout {
         hp.color = [attachment(this.hmView!, null, LoadOp.clear, 0, 0, 0, 1)];
         this.hmPass = hp;
         this.hmUbo = new GPUBuffer(BufferUsage.uniform, ENV_UBO);
-        this.hmBG = this.mkBG(this.hmPipe!.getBindGroupLayout(0), [new GPUBindGroupUBO(0, this.hmUbo!)], [], [], 0);
+        this.hmBG = this.mkBG(this.bgl(this.hmPipe!), [new GPUBindGroupUBO(0, this.hmUbo!)], [], [], 0);
         let rbT = tex2d(RB_N, 4, TextureFormat.r16float, 1);
         this.rbView = rbT.view();
         let rp0 = new GPUPassDesc();
         rp0.color = [attachment(this.rbView!, null, LoadOp.clear, 0, 0, 0, 1)];
         this.rbPass = rp0;
         this.rbUbo = new GPUBuffer(BufferUsage.uniform, ENV_UBO);
-        this.rbBG = this.mkBG(this.rbPipe!.getBindGroupLayout(0), [new GPUBindGroupUBO(0, this.rbUbo!)], [], [], 0);
+        this.rbBG = this.mkBG(this.bgl(this.rbPipe!), [new GPUBindGroupUBO(0, this.rbUbo!)], [], [], 0);
         let stat = cubeTex(ENV_SIZE, 1);
         this.staticView = cubeView(stat, 0, 1);
         for (let f: u32 = 0; f < 6; f++) {
@@ -1346,7 +1380,7 @@ export class Showroom extends Layout {
             // studioStatic reaches rockHM (binding 3) and the skyline bound (binding 4): WebGL drops a draw whose
             // shader references an unbound texture, which left the static cube (car reflections) and the sky
             // cube (lake) black on the web while Metal tolerated it
-            this.staticBGs.push(this.mkBG(this.envStaticPipe!.getBindGroupLayout(0), [new GPUBindGroupUBO(0, su)],
+            this.staticBGs.push(this.mkBG(this.bgl(this.envStaticPipe!), [new GPUBindGroupUBO(0, su)],
                 [new GPUBindGroupTexture(3, this.hmView!), new GPUBindGroupTexture(4, this.rbView!)], [new GPUBindGroupSampler(2, samp)], 0));
         }
         let skyT = cubeTex(SKY_CUBE, 1);
@@ -1357,7 +1391,7 @@ export class Showroom extends Layout {
             this.skyCubePasses.push(kp);
             let ku = new GPUBuffer(BufferUsage.uniform, ENV_UBO);
             this.skyCubeUbos.push(ku);
-            this.skyCubeBGs.push(this.mkBG(this.skyCubePipe!.getBindGroupLayout(0), [new GPUBindGroupUBO(0, ku)],
+            this.skyCubeBGs.push(this.mkBG(this.bgl(this.skyCubePipe!), [new GPUBindGroupUBO(0, ku)],
                 [new GPUBindGroupTexture(4, this.rbView!)], [new GPUBindGroupSampler(2, samp)], 0));
         }
         for (let f: u32 = 0; f < 6; f++) {
@@ -1388,7 +1422,7 @@ export class Showroom extends Layout {
         lp.color = [attachment(this.lutView, null, LoadOp.clear, 0, 0, 0, 1)];
         this.lutPass = lp;
         let lubo = new GPUBuffer(BufferUsage.uniform, ENV_UBO);
-        this.lutBG = this.mkBG(this.brdfPipe!.getBindGroupLayout(0), [new GPUBindGroupUBO(0, lubo)], [], [], 0);
+        this.lutBG = this.mkBG(this.bgl(this.brdfPipe!), [new GPUBindGroupUBO(0, lubo)], [], [], 0);
     }
 
     addEnvPass(kind: i32, target: GPUTextureView, face: u32, rough: f64, size: u32, srcView: GPUTextureView?,
@@ -1405,7 +1439,7 @@ export class Showroom extends Layout {
         let pipe = kind == 0 ? this.envPipe! : (kind == 1 ? this.downPipe! : this.prePipe!);
         let bg: GPUBindGroup;
         if (kind == 0) {
-            bg = this.mkBG(pipe.getBindGroupLayout(0), [new GPUBindGroupUBO(0, ubo)], [
+            bg = this.mkBG(this.bgl(pipe), [new GPUBindGroupUBO(0, ubo)], [
                 new GPUBindGroupTexture(1, this.staticView!),
                 new GPUBindGroupTexture(3, this.wallView(0)),
                 new GPUBindGroupTexture(4, this.wallView(1)),
@@ -1414,10 +1448,10 @@ export class Showroom extends Layout {
                 new GPUBindGroupTexture(7, this.ledViewOr()),
             ], [new GPUBindGroupSampler(2, samp)], 0);
         } else if (srcView == null) {
-            bg = this.mkBG(pipe.getBindGroupLayout(0), [new GPUBindGroupUBO(0, ubo)], [], [], 0);
+            bg = this.mkBG(this.bgl(pipe), [new GPUBindGroupUBO(0, ubo)], [], [], 0);
         } else {
             let sv: GPUTextureView = srcView;
-            bg = this.mkBG(pipe.getBindGroupLayout(0), [new GPUBindGroupUBO(0, ubo)],
+            bg = this.mkBG(this.bgl(pipe), [new GPUBindGroupUBO(0, ubo)],
                 [new GPUBindGroupTexture(1, sv)], [new GPUBindGroupSampler(2, samp)], 0);
         }
         this.envBGs.push(bg);
@@ -1443,10 +1477,10 @@ export class Showroom extends Layout {
         let spec = this.specView!;
         let lutV = this.lutView!;
         let white = this.white!;
-        let layout = carPipe.getBindGroupLayout(0);
-        let layoutR = this.carPipeR!.getBindGroupLayout(0);
-        let layoutG = this.glassPipe!.getBindGroupLayout(0);
-        let layoutH = this.hgtPipe!.getBindGroupLayout(0);
+        let layout = this.bgl(carPipe);
+        let layoutR = this.bgl(this.carPipeR!);
+        let layoutG = this.bgl(this.glassPipe!);
+        let layoutH = this.bgl(this.hgtPipe!);
         let all = this.allDraws();
         for (let i = 0; i < all.length; i++) {
             let d = all[i];
@@ -1464,7 +1498,7 @@ export class Showroom extends Layout {
             d.bgH = this.mkBG(layoutH, [new GPUBindGroupUBO(0, d.uboH!)], [], [], 1);
         }
         // the floor also samples the LED wall (binding 6): its mirror image and coloured light pools
-        this.floorBG = this.mkBG(this.floorPipe!.getBindGroupLayout(0), [new GPUBindGroupUBO(0, this.floorUbo!)], [
+        this.floorBG = this.mkBG(this.bgl(this.floorPipe!), [new GPUBindGroupUBO(0, this.floorUbo!)], [
             new GPUBindGroupTexture(1, spec),
             new GPUBindGroupTexture(3, lutV),
             new GPUBindGroupTexture(4, this.reflView!),
@@ -1474,23 +1508,23 @@ export class Showroom extends Layout {
         for (let k = 0; k < this.walls.length; k++) {
             let w = this.walls[k];
             let wv = this.wallView(k);
-            w.bg = this.mkBG(this.wallPipe!.getBindGroupLayout(0), [new GPUBindGroupUBO(0, w.ubo!)],
+            w.bg = this.mkBG(this.bgl(this.wallPipe!), [new GPUBindGroupUBO(0, w.ubo!)],
                 [new GPUBindGroupTexture(4, wv)], [new GPUBindGroupSampler(2, this.linSampler!)], 1);
-            w.bgR = this.mkBG(this.wallPipeR!.getBindGroupLayout(0), [new GPUBindGroupUBO(0, w.uboR!)],
+            w.bgR = this.mkBG(this.bgl(this.wallPipeR!), [new GPUBindGroupUBO(0, w.uboR!)],
                 [new GPUBindGroupTexture(4, wv)], [new GPUBindGroupSampler(2, this.linSampler!)], 1);
             let frost = this.frostViews.length > 3 ? this.frostViews[3] : this.white!;   // 1/16: a deeper frost
-            w.bgU = this.mkBG(this.uiPipe!.getBindGroupLayout(0), [new GPUBindGroupUBO(0, w.uboU!)],
+            w.bgU = this.mkBG(this.bgl(this.uiPipe!), [new GPUBindGroupUBO(0, w.uboU!)],
                 [new GPUBindGroupTexture(1, spec), new GPUBindGroupTexture(4, wv), new GPUBindGroupTexture(5, frost)],
                 [new GPUBindGroupSampler(2, this.linSampler!)], 1);
         }
         let vv = this.visorView;
         if (vv != null && this.visorPipe != null && this.visorUbo != null) {
             let vfrost = this.frostViews.length > 3 ? this.frostViews[3] : this.white!;
-            this.visorBG = this.mkBG(this.visorPipe!.getBindGroupLayout(0), [new GPUBindGroupUBO(0, this.visorUbo!)],
+            this.visorBG = this.mkBG(this.bgl(this.visorPipe!), [new GPUBindGroupUBO(0, this.visorUbo!)],
                 [new GPUBindGroupTexture(1, spec), new GPUBindGroupTexture(4, vv), new GPUBindGroupTexture(5, vfrost)],
                 [new GPUBindGroupSampler(2, this.linSampler!)], 1);
         }
-        this.skyBG = this.mkBG(this.skyPipe!.getBindGroupLayout(0), [new GPUBindGroupUBO(0, this.skyUbo!)], [
+        this.skyBG = this.mkBG(this.bgl(this.skyPipe!), [new GPUBindGroupUBO(0, this.skyUbo!)], [
             new GPUBindGroupTexture(1, this.skyCubeView!),
             new GPUBindGroupTexture(3, this.hmView!),
             new GPUBindGroupTexture(4, this.rbView!),
@@ -1498,7 +1532,7 @@ export class Showroom extends Layout {
             new GPUBindGroupTexture(6, this.wallView(3)),
             new GPUBindGroupTexture(7, this.ledViewOr()),
         ], [new GPUBindGroupSampler(2, this.linSampler!)], 0);
-        this.skyBGLo = this.mkBG(this.skyPipeLo!.getBindGroupLayout(0), [new GPUBindGroupUBO(0, this.skyUbo!)], [
+        this.skyBGLo = this.mkBG(this.bgl(this.skyPipeLo!), [new GPUBindGroupUBO(0, this.skyUbo!)], [
             new GPUBindGroupTexture(1, this.skyCubeView!),
             new GPUBindGroupTexture(3, this.hmView!),
             new GPUBindGroupTexture(4, this.rbView!),
@@ -1557,7 +1591,7 @@ export class Showroom extends Layout {
         let bp = new GPUPassDesc();
         bp.color = [attachment(bgt, null, LoadOp.clear, 0, 0, 0, 1)];
         this.bgLoPass = bp;
-        this.compBG = this.mkBG(this.bgCompPipe!.getBindGroupLayout(0), [new GPUBindGroupUBO(0, this.compUbo!)],
+        this.compBG = this.mkBG(this.bgl(this.bgCompPipe!), [new GPUBindGroupUBO(0, this.compUbo!)],
             [new GPUBindGroupTexture(3, bgt)], [new GPUBindGroupSampler(2, this.linSampler!)], 0);
 
         // contact-shadow height map (once)
@@ -1597,12 +1631,12 @@ export class Showroom extends Layout {
             let pd = new GPUPassDesc();
             pd.color = [attachment(mipView(rtH, m - 1, 1), null, LoadOp.clear, 0, 0, 0, 0)];
             this.reflMipPasses.push(pd);
-            this.reflMipBGs.push(this.mkBG(this.mip16Pipe!.getBindGroupLayout(0), [],
+            this.reflMipBGs.push(this.mkBG(this.bgl(this.mip16Pipe!), [],
                 [new GPUBindGroupTexture(1, mipView(rt, m - 1, 1))], [new GPUBindGroupSampler(2, this.linSampler!)], 2));
             let pc = new GPUPassDesc();
             pc.color = [attachment(mipView(rt, m, 1), null, LoadOp.clear, 0, 0, 0, 0)];
             this.reflMipPasses.push(pc);
-            this.reflMipBGs.push(this.mkBG(this.mip16Pipe!.getBindGroupLayout(0), [],
+            this.reflMipBGs.push(this.mkBG(this.bgl(this.mip16Pipe!), [],
                 [new GPUBindGroupTexture(1, mipView(rtH, m - 1, 1))], [new GPUBindGroupSampler(2, this.linSampler!)], 2));
         }
 
@@ -1630,7 +1664,7 @@ export class Showroom extends Layout {
             this.bloomDownUbos.push(ubo);
             let srcV = k == 0 ? hdr : this.bloomViews[k - 1];
             let pipe = k == 0 ? this.brightPipe! : this.bdownPipe!;
-            this.bloomDownBGs.push(this.mkBG(pipe.getBindGroupLayout(0), [new GPUBindGroupUBO(0, ubo)],
+            this.bloomDownBGs.push(this.mkBG(this.bgl(pipe), [new GPUBindGroupUBO(0, ubo)],
                 [new GPUBindGroupTexture(1, srcV)], [new GPUBindGroupSampler(2, this.linSampler!)], 2));
         }
         this.bloomUpPasses = [];
@@ -1642,7 +1676,7 @@ export class Showroom extends Layout {
             this.bloomUpPasses.push(p);
             let ubo = new GPUBuffer(BufferUsage.uniform, 48);
             this.bloomUpUbos.push(ubo);
-            this.bloomUpBGs.push(this.mkBG(this.bupPipe!.getBindGroupLayout(0), [new GPUBindGroupUBO(0, ubo)],
+            this.bloomUpBGs.push(this.mkBG(this.bgl(this.bupPipe!), [new GPUBindGroupUBO(0, ubo)],
                 [new GPUBindGroupTexture(1, this.bloomViews[k])], [new GPUBindGroupSampler(2, this.linSampler!)], 2));
         }
 
@@ -1667,14 +1701,14 @@ export class Showroom extends Layout {
             let ubo = new GPUBuffer(BufferUsage.uniform, 48);
             this.frostUbos.push(ubo);
             let srcV = k == 0 ? hdr : this.frostViews[k - 1];
-            this.frostBGs.push(this.mkBG(this.bdownPipe!.getBindGroupLayout(0), [new GPUBindGroupUBO(0, ubo)],
+            this.frostBGs.push(this.mkBG(this.bgl(this.bdownPipe!), [new GPUBindGroupUBO(0, ubo)],
                 [new GPUBindGroupTexture(1, srcV)], [new GPUBindGroupSampler(2, this.linSampler!)], 2));
         }
 
         let tp = new GPUPassDesc();
         tp.color = [attachment(null, null, LoadOp.clear, 0, 0, 0, 1)];
         this.tonePass = tp;
-        this.toneBG = this.mkBG(this.tonePipe!.getBindGroupLayout(0), [new GPUBindGroupUBO(0, this.toneUbo!)],
+        this.toneBG = this.mkBG(this.bgl(this.tonePipe!), [new GPUBindGroupUBO(0, this.toneUbo!)],
             [new GPUBindGroupTexture(1, hdr), new GPUBindGroupTexture(3, this.bloomViews[0])],
             [new GPUBindGroupSampler(2, this.linSampler!)], 2);
         // visor canvas at output (full) resolution; the artboard is laid out at the stage's point size
@@ -1713,11 +1747,14 @@ export class Showroom extends Layout {
         this.rebuildTargets();
     }
 
+    // GPU work waits for advance(): the threaded web runtime drops GPU canvas sizes set inside resize()
+    resizePending: bool = false;
+
     override resize(width: f64, height: f64, scale: f64): void {
         this.sizeX = width;
         this.sizeY = height;
         this.hostScale = scale;
-        this.trySetup();
+        this.resizePending = true;
     }
 
     // ------------------------------------------------------------ director
@@ -2605,6 +2642,10 @@ export class Showroom extends Layout {
 
     override advance(dt: f64): bool {
         this.time += dt;
+        if (this.resizePending && this.ready) {
+            this.resizePending = false;
+            this.trySetup();
+        }
         if (!this.ready) {
             // GPU setup and car streaming never share a frame: each script call has a ~200 ms watchdog
             this.trySetup();
@@ -2825,7 +2866,7 @@ export class Showroom extends Layout {
         let gpu = this.gpu!;
         for (let i = 0; i < this.texNames.length; i++) {
             let t = this.texs.get(this.texNames[i]);
-            if (t.finish(gpu, this.mip8Pipe!, this.linSampler!, this.fillUbo!, this.fill2D!)) {
+            if (t.finish(gpu, this.mip8Pipe!, this.bgl(this.mip8Pipe!), this.linSampler!, this.fillUbo!, this.fill2D!)) {
                 this.texReadyCount++;
                 this.bgDirty = true;
             }

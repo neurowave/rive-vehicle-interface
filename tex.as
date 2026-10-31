@@ -8,7 +8,7 @@ import { Context, DecodedImage, ImageDecodeListener } from "rive/host";
 import { rive_gpu_texture_upload_v1 } from "rive/bindings";
 import {
     GPUBindGroup, GPUBindGroupSampler, GPUBindGroupTexture, GPUBindGroupUBO, GPUBuffer, GPUCanvas, GPUColorAttachment, GPUPassDesc,
-    GPUPipeline, GPUSampler, GPUTexture, GPUTextureDesc, GPUTextureView, GPUTextureViewDesc,
+    GPUBindGroupLayout, GPUPipeline, GPUSampler, GPUTexture, GPUTextureDesc, GPUTextureView, GPUTextureViewDesc,
 } from "rive/gpu";
 import { LoadOp, StoreOp, TextureFormat, TextureViewDimension } from "rive/gpu_enums";
 
@@ -48,7 +48,7 @@ export class MipTex extends ImageDecodeListener {
     }
 
     // Called each frame from the GPU owner until ready; returns true when it did work.
-    finish(gpu: GPUCanvas, pipe: GPUPipeline, samp: GPUSampler, fillUbo: GPUBuffer, fill2D: GPUTextureView): bool {
+    finish(gpu: GPUCanvas, pipe: GPUPipeline, layout: GPUBindGroupLayout, samp: GPUSampler, fillUbo: GPUBuffer, fill2D: GPUTextureView): bool {
         let img = this.pending;
         if (img == null || this.ready) {
             return false;
@@ -89,10 +89,10 @@ export class MipTex extends ImageDecodeListener {
         hd.renderTarget = true;
         hd.numMipmaps = m > 1 ? m - 1 : 1;
         let half = new GPUTexture(hd);
-        this.blit(gpu, pipe, samp, fillUbo, fill2D, stagingView, level(t, 0));
+        this.blit(gpu, pipe, layout, samp, fillUbo, fill2D, stagingView, level(t, 0));
         for (let k: u32 = 1; k < m; k++) {
-            this.blit(gpu, pipe, samp, fillUbo, fill2D, level(t, k - 1), level(half, k - 1));
-            this.blit(gpu, pipe, samp, fillUbo, fill2D, level(half, k - 1), level(t, k));
+            this.blit(gpu, pipe, layout, samp, fillUbo, fill2D, level(t, k - 1), level(half, k - 1));
+            this.blit(gpu, pipe, layout, samp, fillUbo, fill2D, level(half, k - 1), level(t, k));
         }
         this.half = half;
         this.tex = t;
@@ -105,7 +105,7 @@ export class MipTex extends ImageDecodeListener {
         return true;
     }
 
-    blit(gpu: GPUCanvas, pipe: GPUPipeline, samp: GPUSampler, fillUbo: GPUBuffer, fill2D: GPUTextureView, src: GPUTextureView,
+    blit(gpu: GPUCanvas, pipe: GPUPipeline, layout: GPUBindGroupLayout, samp: GPUSampler, fillUbo: GPUBuffer, fill2D: GPUTextureView, src: GPUTextureView,
         dst: GPUTextureView): void {
         let a = new GPUColorAttachment();
         a.view = dst;
@@ -114,7 +114,7 @@ export class MipTex extends ImageDecodeListener {
         let p = new GPUPassDesc();
         p.color = [a];
         // post.wgsl's UBO (0) and bloom slot (3) are unused here but must be filled (CLI 1.7 / WebGPU)
-        let bg = new GPUBindGroup(pipe.getBindGroupLayout(0), [new GPUBindGroupUBO(0, fillUbo)],
+        let bg = new GPUBindGroup(layout, [new GPUBindGroupUBO(0, fillUbo)],
             [new GPUBindGroupTexture(1, src), new GPUBindGroupTexture(3, fill2D)], [new GPUBindGroupSampler(2, samp)]);
         let pass = gpu.beginRenderPass(p);
         pass.setPipeline(pipe);
