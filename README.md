@@ -32,7 +32,7 @@ with the showroom's own paint and materials.
    ahead of time (much faster at runtime).
 
 The car pack (`car.bin`) and the plate texture (`t_plate.bin`) are checked in, so nothing else is needed to
-run it. Tested with Rive CLI 1.5.1, 1.6.0 and the 1.7 previews.
+run it. Needs Rive CLI 1.16 or later.
 
 ### Troubleshooting
 

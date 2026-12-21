@@ -43,7 +43,7 @@ export class MipTex extends ImageDecodeListener {
             this.failed = true;
             return false;
         }
-        ctx.decodeImage(b, this);
+        ctx.decodeImage(b.toArrayBuffer(), this);
         return true;
     }
 
