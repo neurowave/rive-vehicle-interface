@@ -964,7 +964,7 @@ export class Showroom extends Layout {
         this.sf = Float32Array.wrap(this.scratch);
         let b = context.blob("car");
         if (b != null) {
-            let rd = openCar(b);
+            let rd = openCar(b.toArrayBuffer());
             if (rd != null) {
                 this.carReader = rd;
                 this.car = rd.pack;
@@ -2740,7 +2740,7 @@ export class Showroom extends Layout {
         this.v4(256, 0, 0, 3.6, 3.6);
         this.v4(272, 1 / <f64>this.tw, 1 / <f64>this.th, 1.0, 0.18);
         this.writeKey();
-        ubo.update(0, b, UBO_SIZE, 0);
+        ubo.update(0, b, 0, UBO_SIZE);
     }
 
     writeWallLights(): void {
@@ -2771,7 +2771,7 @@ export class Showroom extends Layout {
             for (let f = 0; f < this.staticPasses.length; f++) {
                 this.v4(0, <f64>f, 0, <f64>ENV_SIZE, this.time);
                 this.writeEnvCommon();
-                this.staticUbos[f].update(0, b, ENV_UBO, 0);
+                this.staticUbos[f].update(0, b, 0, ENV_UBO);
                 let sp = gpu.beginRenderPass(this.staticPasses[f]);
                 sp.setPipeline(this.envStaticPipe!);
                 sp.setBindGroup(0, this.staticBGs[f]);
@@ -2782,7 +2782,7 @@ export class Showroom extends Layout {
                 this.hmDone = true;
                 this.v4(0, 0, <f64>HM_SIZE, 0, 0);
                 this.writeEnvCommon();
-                this.hmUbo!.update(0, b, ENV_UBO, 0);
+                this.hmUbo!.update(0, b, 0, ENV_UBO);
                 let hpp = gpu.beginRenderPass(this.hmPass!);
                 hpp.setPipeline(this.hmPipe!);
                 hpp.setBindGroup(0, this.hmBG!);
@@ -2790,7 +2790,7 @@ export class Showroom extends Layout {
                 hpp.finish();
                 this.v4(0, 0, <f64>RB_N, 0, 0);
                 this.writeEnvCommon();
-                this.rbUbo!.update(0, b, ENV_UBO, 0);
+                this.rbUbo!.update(0, b, 0, ENV_UBO);
                 let rpp = gpu.beginRenderPass(this.rbPass!);
                 rpp.setPipeline(this.rbPipe!);
                 rpp.setBindGroup(0, this.rbBG!);
@@ -2800,7 +2800,7 @@ export class Showroom extends Layout {
             for (let f = 0; f < this.skyCubePasses.length; f++) {
                 this.v4(0, <f64>f, 0, <f64>SKY_CUBE, this.time);
                 this.writeEnvCommon();
-                this.skyCubeUbos[f].update(0, b, ENV_UBO, 0);
+                this.skyCubeUbos[f].update(0, b, 0, ENV_UBO);
                 let kp = gpu.beginRenderPass(this.skyCubePasses[f]);
                 kp.setPipeline(this.skyCubePipe!);
                 kp.setBindGroup(0, this.skyCubeBGs[f]);
@@ -2812,7 +2812,7 @@ export class Showroom extends Layout {
         for (let i = 0; i < this.envPasses.length; i++) {
             this.v4(0, this.envFace[i], this.envRough[i], this.envSize[i], this.time);
             this.writeEnvCommon();
-            this.envUbos[i].update(0, b, ENV_UBO, 0);
+            this.envUbos[i].update(0, b, 0, ENV_UBO);
             let kind = this.envKinds[i];
             if ((this.dbgOff & 1) != 0 && this.envFrame > 2) {
                 continue;
@@ -2905,7 +2905,7 @@ export class Showroom extends Layout {
             this.v4(176, this.eyeX, this.eyeY, this.eyeZ, <f64>(ENV_MIPS - 1));
             this.v4(272, 1 / <f64>this.ow, 1 / <f64>this.oh, 0, 0);   // drawn in the full-res resolve pass
             this.v4(256, VISOR_TAN, this.sizeX / Math.max(1, this.sizeY), VISOR_INSET, 0);
-            w.uboU!.update(0, b, UBO_SIZE, 0);
+            w.uboU!.update(0, b, 0, UBO_SIZE);
             pass.setBindGroup(0, bg);
             pass.setVertexBuffer(0, this.wallVB!);
             pass.setIndexBuffer(this.wallIB!, <u32>IndexFormat.uint32);
@@ -2924,7 +2924,7 @@ export class Showroom extends Layout {
         this.v4(176, this.eyeX, this.eyeY, this.eyeZ, <f64>(ENV_MIPS - 1));
         this.v4(240, VISOR_TAN, this.sizeX / Math.max(1, this.sizeY), VISOR_INSET, 0);
         this.v4(272, 1 / <f64>this.ow, 1 / <f64>this.oh, 0, 0);
-        this.visorUbo!.update(0, b, UBO_SIZE, 0);
+        this.visorUbo!.update(0, b, 0, UBO_SIZE);
         pass.setPipeline(this.visorPipe!);
         pass.setBindGroup(0, bg);
         pass.draw(3);
@@ -3001,7 +3001,7 @@ export class Showroom extends Layout {
             this.v4(160, 0, 0, this.exposure, this.time);
             let pw = w.power * 1.7;
             this.v4(240, pw, pw, pw, 0);
-            (reflect ? w.uboR! : w.ubo!).update(0, b, UBO_SIZE, 0);
+            (reflect ? w.uboR! : w.ubo!).update(0, b, 0, UBO_SIZE);
             pass.setBindGroup(0, bg);
             pass.setVertexBuffer(0, this.wallVB!);
             pass.setIndexBuffer(this.wallIB!, <u32>IndexFormat.uint32);
@@ -3116,7 +3116,7 @@ export class Showroom extends Layout {
         this.v4(32, this.up, this.wallLight, this.nightK, <f64>(1 | (this.gfxQ >= 1 ? 2 : 0) | (this.dbgOff & 12)));
         this.invViewProj.writeToBuffer(b, 208);
         this.v4(272, this.eyeX, this.eyeY, this.eyeZ, this.exposure);
-        this.skyUbo!.update(0, b, ENV_UBO, 0);
+        this.skyUbo!.update(0, b, 0, ENV_UBO);
         if (this.bgLo && (this.dbgOff & 2) == 0) {
             let lp = gpu.beginRenderPass(this.bgLoPass!);
             lp.setPipeline(this.skyPipeLo!);
@@ -3143,7 +3143,7 @@ export class Showroom extends Layout {
         this.v4(272, 1 / <f64>this.tw, 1 / <f64>this.th, this.gfxRefl ? 0.6 : 0.0, 0.13);
         this.writeKey();
         this.writeWallLights();
-        this.floorUbo!.update(0, b, UBO_SIZE, 0);
+        this.floorUbo!.update(0, b, 0, UBO_SIZE);
         if (F_FLOOR && (this.dbgOff & 256) == 0) {
             pass.setPipeline(this.floorPipe!);
             pass.setBindGroup(0, this.floorBG!);
@@ -3154,7 +3154,7 @@ export class Showroom extends Layout {
         // backdrop: the studio traced from the camera (full res, or composited from the reduced-res target)
         if (this.bgLo) {
             this.v4(0, 1 / <f64>this.tw, 1 / <f64>this.th, 0, 0);
-            this.compUbo!.update(0, b, 16, 0);
+            this.compUbo!.update(0, b, 0, 16);
             pass.setPipeline(this.bgCompPipe!);
             pass.setBindGroup(0, this.compBG!);
         } else {
@@ -3186,7 +3186,7 @@ export class Showroom extends Layout {
             this.v4(0, 1 / sw, 1 / sh, this.time, 0);
             this.v4(16, 1.2, 0.6, 0, 0);
             this.v4(32, 0, 1, 0, 0);
-            this.bloomDownUbos[k].update(0, b, 48, 0);
+            this.bloomDownUbos[k].update(0, b, 0, 48);
             let p = gpu.beginRenderPass(this.bloomDownPasses[k]);
             p.setPipeline(k == 0 ? this.brightPipe! : this.bdownPipe!);
             p.setBindGroup(0, this.bloomDownBGs[k]);
@@ -3196,7 +3196,7 @@ export class Showroom extends Layout {
         for (let j = 0; j < (bloomOn ? this.bloomUpPasses.length : 0); j++) {
             let k = BLOOM_LEVELS - 1 - j;
             this.v4(0, 1 / this.bloomW[k], 1 / this.bloomH[k], this.time, 0);
-            this.bloomUpUbos[j].update(0, b, 48, 0);
+            this.bloomUpUbos[j].update(0, b, 0, 48);
             let p = gpu.beginRenderPass(this.bloomUpPasses[j]);
             p.setPipeline(this.bupPipe!);
             p.setBindGroup(0, this.bloomUpBGs[j]);
@@ -3208,7 +3208,7 @@ export class Showroom extends Layout {
             let sw = k == 0 ? <f64>this.tw : this.frostW[k - 1];
             let sh = k == 0 ? <f64>this.th : this.frostH[k - 1];
             this.v4(0, 1 / sw, 1 / sh, this.time, 0);
-            this.frostUbos[k].update(0, b, 48, 0);
+            this.frostUbos[k].update(0, b, 0, 48);
             let p = gpu.beginRenderPass(this.frostPasses[k]);
             p.setPipeline(this.bdownPipe!);
             p.setBindGroup(0, this.frostBGs[k]);
@@ -3219,7 +3219,7 @@ export class Showroom extends Layout {
         this.v4(0, 1 / <f64>gpu.width, 1 / <f64>gpu.height, this.time, 0.32);
         this.v4(16, 1.2, 0.6, bloomOn ? 0.12 : 0.0, 1.2 / 255);
         this.v4(32, 0.012, 1.0, this.mbX, this.mbY);
-        this.toneUbo!.update(0, b, 48, 0);
+        this.toneUbo!.update(0, b, 0, 48);
         let tp = gpu.beginRenderPass(this.tonePass!);
         tp.setPipeline(this.tonePipe!);
         tp.setBindGroup(0, this.toneBG!);
